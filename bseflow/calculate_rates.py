@@ -2,6 +2,7 @@ from bseflow.file_processing import multiprocess_files
 from bseflow.formation_channels import mask_mass_transfer_episodes, identify_formation_channels
 from bseflow.total_mass_evolved_per_Z import totalMassEvolvedPerZ
 from bseflow.utils import in1d
+from bseflow.config import set_config
 import pandas as pd
 import numpy as np
 
@@ -13,7 +14,7 @@ class BSESimulation:
 
     def __init__(self, filepath, selected_seeds=None, weights=None, CEE=False,
                  include_wds=False, include_pisn=False, optimistic_CE=False,
-                 formation_channel=None, formation_channel_2=None):
+                 formation_channel=None, formation_channel_2=None, config=None):
         
         """
         Args:
@@ -26,7 +27,11 @@ class BSESimulation:
             - optimistic_CE: flag for optimistic CE model
             - formation_channel: optional formation channel mask (MT1)
             - formation_channel_2: optional formation channel mask (MT2)
+            - config: path to the bseflow config file
         """
+        if config is not None:
+            set_config(config)
+
         
         self.file = filepath
         self.selected_seeds = selected_seeds
@@ -46,6 +51,7 @@ class BSESimulation:
         self.total_mass = None
         self.total_weight = None
         self.unique_Z = None
+        self.mass_by_Z = None
         self.sys_seeds = None
         self.fc_seeds = None
         self.fc_seeds_2 = None
@@ -158,8 +164,18 @@ class BSESimulation:
         more_buggy_seeds = sys_seeds[(stellar_merger==0) & (sys_disregard==1) & (disbound==0) & (non_dco_sys_mask==1)] # assume these become WD, so add to WD factor
         wd_rate = np.sum(weight[in1d(sys_seeds, more_buggy_seeds)])/np.sum(weight)
 
-        _, total_mass = totalMassEvolvedPerZ(pathCOMPASh5=self.file, Mlower=5.0, Mupper=150.0)
-        self.total_mass = np.sum(total_mass)
+        _, total_mass_per_Z = totalMassEvolvedPerZ(pathCOMPASh5=self.file, Mlower=5.0, Mupper=150.0)
+
+        # metallicity grid of the whole file, in the same sorted order totalMassEvolvedPerZ uses
+        (_, Z_file) = multiprocess_files([(self.file, 'systems', ['Metallicity1'], {})])
+        self.mass_by_Z = dict(zip(np.unique(Z_file), total_mass_per_Z))
+        
+        # metallicities actually in this selection (e.g. when run with --Z)
+        (_, Z_sel) = multiprocess_files([(self.file, 'systems', ['Metallicity1'], {})],
+                                        selected_seeds=self.selected_seeds)
+        
+        self.total_mass = np.sum([self.mass_by_Z[Z] for Z in np.unique(Z_sel)])
+
         wd_rate_per_mass = np.divide(np.sum(weight[in1d(sys_seeds, more_buggy_seeds)]), self.total_mass)
 
 
@@ -300,8 +316,13 @@ class BSESimulation:
         def compute_rates_per_mass(seeds):
             seed_mask = in1d(systems, seeds)
 
+            # formation_rate = np.sum(weights[seed_mask]) / total_mass
+            # formation_rates = np.array([np.sum(weights[seed_mask & (metallicities == Z)]) for Z in unique_Z]) / total_mass
+
             formation_rate = np.sum(weights[seed_mask]) / total_mass
-            formation_rates = np.array([np.sum(weights[seed_mask & (metallicities == Z)]) for Z in unique_Z]) / total_mass
+            mass_Z = np.array([self.mass_by_Z[Z] for Z in unique_Z])
+            formation_rates = np.array([np.sum(weights[seed_mask & (metallicities == Z)])
+                                        for Z in unique_Z]) / mass_Z
 
             return formation_rate, formation_rates
 
@@ -460,7 +481,7 @@ class BSESimulation:
 
         if self.include_wds:
 
-            self.rates_dict['ZAMS_WDBeforeMT'] = self.calculate_rate(self.sys_seeds, self.sys_seeds, self.weights, self.total_weight, 
+            self.rates_dict['ZAMS_WDBeforeMT'] = self.calculate_rate(sys_seeds, self.sys_seeds, self.weights, self.total_weight,
                                                                      self.metallicities, self.unique_Z, self.total_mass,
                                                                      condition = ((~RLOF_mask) & (stellar_merger==0) & (~SN_mask) & (~CEE_mask)),
                                                                      addtnl_ce_seeds = sn_seeds[ (preSN_RLOF_mask==0) & ( ((previousStellarTypeSN>9) & 
@@ -537,7 +558,7 @@ class BSESimulation:
         
         if self.include_wds:
             # no SN WD
-            SN_WD_mask = ( ((previousStellarTypeCompanion>9) & (previousStellarTypeCompanion<13)) | ((previousStellarTypeSN>9) & (previousStellarTypeCompanion<13)) )
+            SN_WD_mask = ( ((previousStellarTypeCompanion>9) & (previousStellarTypeCompanion<13)) | ((previousStellarTypeSN>9) & (previousStellarTypeSN<13)) )
             rlof_SN_WD_mask = in1d(rlof_seeds, sn_seeds[SN_WD_mask])
 
             # one component evolves into WD after MT1
@@ -550,8 +571,8 @@ class BSESimulation:
                                                             ( ( ( ( (type1 > 9 ) & (type1 < 13) ) | ( (type2 > 9 ) & (type2 < 13) ) )
                                                             | ( ( (type1Prev > 9 ) & (type1Prev < 13) ) | ( (type2Prev > 9 ) & (type2Prev < 13) ) ) ) ) | 
                                                             ( (pre_sn_mask==1) & (RLOF_merger_pre_sn_mask==0) & (RLOF_SN_mask==0)) )),
-                                                            addtnl_ce_seeds = ce_seeds[(pre_sn_ce_mask==1) & (ce_stellar_merger==0) & (optimistic_CE_pre_sn_CE_mask==0) & ((ce_type1<10) & (ce_type1<10)) & ( (ce_type1_final>9) | (ce_type2_final>9))] if self.optimistic_CE is False else
-                                                            ce_seeds[(pre_sn_ce_mask==1) & (ce_stellar_merger==0) & ((ce_type1<10) & (ce_type1<10)) & ( (ce_type1_final>9) | (ce_type2_final>9))],
+                                                            addtnl_ce_seeds = ce_seeds[(pre_sn_ce_mask==1) & (ce_stellar_merger==0) & (optimistic_CE_pre_sn_CE_mask==0) & ((ce_type1<10) & (ce_type2<10)) & ( ((ce_type1_final>9) & (ce_type1_final<13)) | ((ce_type2_final>9) & (ce_type2_final<13)) )] if self.optimistic_CE is False else
+                                                            ce_seeds[(pre_sn_ce_mask==1) & (ce_stellar_merger==0) & ((ce_type1<10) & (ce_type2<10)) & ( ((ce_type1_final>9) & (ce_type1_final<13)) | ((ce_type2_final>9) & (ce_type2_final<13)) )],
                                                             rel_rate = self.rates_dict['ZAMS_MT1'],
                                                             formation_channel = self.fc_seeds,
                                                             CEE = CE_pre_SN_seeds)
@@ -724,8 +745,8 @@ class BSESimulation:
                                                              ( ( ( (type1 > 9 ) & (type1 < 13) ) | ( (type2 > 9 ) & (type2 < 13) ) )
                                                              | ( ( (type1Prev > 9 ) & (type1Prev < 13) ) | ( (type2Prev > 9 ) & (type2Prev < 13) ) ) ) ),
                                                              rel_rate = self.rates_dict['SN1_MT2'],
-                                                             addtnl_ce_seeds= ce_seeds[(post_sn_ce_mask==1) & ((optimistic_CE_pre_sn_CE_mask==0) & (optimistic_CE_post_sn_CE_mask==0)) & ((ce_type1<10) | (ce_type1<10)) & ( (ce_type1_final>9) | (ce_type2_final>9))] if self.optimistic_CE is False else
-                                                             ce_seeds[(post_sn_ce_mask==1) & ((ce_type1<10) | (ce_type1<10)) & ( ((ce_type1_final>9) & (ce_type1_final<13)) | ((ce_type2_final>9) & (ce_type2_final<13)) )],
+                                                             addtnl_ce_seeds= ce_seeds[(post_sn_ce_mask==1) & ((optimistic_CE_pre_sn_CE_mask==0) & (optimistic_CE_post_sn_CE_mask==0)) & ((ce_type1<10) | (ce_type2<10)) & ( ((ce_type1_final>9) & (ce_type1_final<13)) | ((ce_type2_final>9) & (ce_type2_final<13)) )] if self.optimistic_CE is False else
+                                                             ce_seeds[(post_sn_ce_mask==1) & ((ce_type1<10) | (ce_type2<10)) & ( ((ce_type1_final>9) & (ce_type1_final<13)) | ((ce_type2_final>9) & (ce_type2_final<13)) )],
                                                              formation_channel=self.fc_seeds_2,
                                                              CEE=CE_post_SN_seeds)
             self.wd_mask = np.concatenate((self.rates_dict['ZAMS_WDBeforeMT']['seeds'], self.rates_dict['MT1_WD1']['seeds'], self.rates_dict['SN1_WD2']['seeds'], self.rates_dict['MT2_WD2']['seeds']))

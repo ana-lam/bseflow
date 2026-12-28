@@ -81,6 +81,36 @@ _DEFAULTS = {
 }
 
 _cached_config = None
+_config_path = None
+
+def set_config(path=None):
+    """
+    Use the bseflow config file at `path` for everything that follows.
+    `path=None` goes back to the default lookup (BSEFLOW_CONFIG, then
+    ./bseflow.yaml, then the bundled default). Global to the Python session.
+    """
+    global _config_path, _cached_config
+    
+    if path is not None and not str(path).endswith((".yaml", ".yml")):
+        # a bundled config by name, e.g. set_config("compas_v02")
+        import importlib.resources as pkg_resources
+        bundled = pkg_resources.files("bseflow").joinpath("configs", f"{path}.yaml")
+        if not bundled.is_file():
+            raise FileNotFoundError("no bundled bseflow config named '{}'".format(path))
+        path = str(bundled)
+    _config_path = None if path is None else str(Path(path).expanduser())
+
+    _cached_config = None
+    return get_config()
+
+
+def get_config_path():
+    """Return the config file in use (None if the bundled default is used)."""
+    explicit = _config_path or os.environ.get("BSEFLOW_CONFIG")
+    if explicit:
+        return str(Path(explicit).expanduser())
+    cwd_cfg = Path.cwd() / "bseflow.yaml"
+    return str(cwd_cfg) if cwd_cfg.exists() else None
 
 def get_config(reload=False):
     """
@@ -88,6 +118,19 @@ def get_config(reload=False):
     """
     global _cached_config
     if _cached_config is not None and not reload:
+        return _cached_config
+
+    explicit = _config_path or os.environ.get("BSEFLOW_CONFIG")
+    if explicit:
+        path = Path(explicit).expanduser()
+        if not path.exists():
+            raise FileNotFoundError("bseflow config not found: {}".format(path))
+        import yaml
+        with open(path) as f:
+            data = yaml.safe_load(f)
+        if not isinstance(data, dict):
+            raise ValueError("bseflow config {} is not a valid YAML mapping.".format(path))
+        _cached_config = data
         return _cached_config
 
     config_path = Path.cwd() / "bseflow.yaml"

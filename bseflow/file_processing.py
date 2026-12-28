@@ -142,19 +142,42 @@ def grab_h5_data(file_path, internal_group, return_df=False, fields = [], select
                         "Field '{}' maps to None in config but is not 'weight'. "
                         "Check compas_fields.fields in bseflow.yaml.".format(internal_field)
                     )
+            # elif internal_field == "Survived":
+            #     raw = group_file[actual_field][...].squeeze()
+            #     if selected_seeds is not None:
+            #         raw = raw[selected_indices]
+            #     field_data = (~raw.astype(bool)).astype(int)  # invert survived to unbound
+            # elif internal_field in ('flagPISN', 'flagPPISN'):
+            #     if sn_type_cache is None:
+            #         raw = group_file[actual_field][...].squeeze()
+            #         sn_type_cache = raw[selected_indices] if selected_seeds is not None else raw
+            #     if internal_field == 'flagPISN':
+            #         field_data = (sn_type_cache == get_sn_type_code('PISN')).astype(int)
+            #     elif internal_field == 'flagPPISN':
+            #         field_data = (sn_type_cache == get_sn_type_code('PPISN')).astype(int)
+
             elif internal_field == "Survived":
                 raw = group_file[actual_field][...].squeeze()
                 if selected_seeds is not None:
                     raw = raw[selected_indices]
-                field_data = (~raw.astype(bool)).astype(int)  # invert survived to unbound
+                # new COMPAS stores Unbound (1 = disrupted); old COMPAS stores Survived (1 = survived)
+                if actual_field == "Unbound":
+                    field_data = (~raw.astype(bool)).astype(int)
+                else:
+                    field_data = raw.astype(int)
+
             elif internal_field in ('flagPISN', 'flagPPISN'):
-                if sn_type_cache is None:
+                if actual_field == "SN_Type(SN)":
+                    # new COMPAS: one integer SN-type code per SN
+                    if sn_type_cache is None:
+                        raw = group_file[actual_field][...].squeeze()
+                        sn_type_cache = raw[selected_indices] if selected_seeds is not None else raw
+                    code = get_sn_type_code('PISN' if internal_field == 'flagPISN' else 'PPISN')
+                    field_data = (sn_type_cache == code).astype(int)
+                else:
+                    # old COMPAS: separate 0/1 flag columns
                     raw = group_file[actual_field][...].squeeze()
-                    sn_type_cache = raw[selected_indices] if selected_seeds is not None else raw
-                if internal_field == 'flagPISN':
-                    field_data = (sn_type_cache == get_sn_type_code('PISN')).astype(int)
-                elif internal_field == 'flagPPISN':
-                    field_data = (sn_type_cache == get_sn_type_code('PPISN')).astype(int)
+                    field_data = (raw[selected_indices] if selected_seeds is not None else raw).astype(int)
 
             elif internal_field == "stellar_merger":
                 # for stellar mergers:

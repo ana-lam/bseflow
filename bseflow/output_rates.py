@@ -2,7 +2,7 @@ import argparse
 import os
 from bseflow.calculate_rates import BSESimulation
 from bseflow.file_processing import create_h5_file
-from bseflow.config import get_rates_dir, get_seeds_subdir
+from bseflow.config import get_rates_dir, get_seeds_subdir, set_config
 
 def _resolve_dirs(output_dir=None, write_seeds=False):
     """
@@ -25,7 +25,7 @@ def _resolve_dirs(output_dir=None, write_seeds=False):
 
 def output_results(file, save_path, output_dir=None, CEE=False, Z=None, Z_max=None, m_min=None, m_max=None,
                    MT1mask=None, MT2mask=None, prop_filter=None, selected_seeds=None, write_seeds=None,
-                   optimistic_CE=False, include_wds=False):
+                   optimistic_CE=False, include_wds=False, config=None):
     """
     Calculate rates for a COMPAS HDF5 file and write CSV (and optionally HDF5) outputs.
 
@@ -61,7 +61,11 @@ def output_results(file, save_path, output_dir=None, CEE=False, Z=None, Z_max=No
         Whether to also calculate rates with optimistic common envelope assumptions (only for certain models). Default False.
     include_wds: bool, optional
         Whether to include white dwarf systems in the rate calculations. Default False.
+    config: str, optional
+        Path to the bseflow config file to use. Default None.
     """
+    if config is not None:
+        set_config(config)
     
     print("starting rate calculation...")
 
@@ -125,13 +129,14 @@ def output_results(file, save_path, output_dir=None, CEE=False, Z=None, Z_max=No
                 )
 
 def main(file, output_dir, save_path, CEE, Z, Z_max, m_min, m_max, MT1mask, MT2mask, prop_filter, 
-         selected_seeds=None, write_seeds=None):
+         selected_seeds=None, write_seeds=None, include_wds=False, config=None):
 
     output_results(file, save_path=save_path, output_dir=output_dir, CEE=CEE, Z=Z, Z_max=Z_max, 
                    m_min=m_min, m_max=m_max, MT1mask=MT1mask, MT2mask=MT2mask, 
-                   prop_filter=prop_filter, selected_seeds=selected_seeds, write_seeds=write_seeds)
+                   prop_filter=prop_filter, selected_seeds=selected_seeds, write_seeds=write_seeds,
+                   include_wds=include_wds, config=config)
 
-    print("done!")            
+    print("done!")         
 
 
 if __name__ == "__main__":
@@ -141,6 +146,10 @@ if __name__ == "__main__":
     parser.add_argument('--output_dir', type=str, default="bseflow", help="Output directory.")
     parser.add_argument('--save_path', required=True, type=str, help='Label used in output filenames.')
     parser.add_argument('--CEE', action='store_true', help='Calculate rates with CEE.')
+    parser.add_argument('--config', type=str, default=None,
+                        help='Path to a bseflow.yaml (default: BSEFLOW_CONFIG, then ./bseflow.yaml).')
+    parser.add_argument('--include_wds', action='store_true',
+                        help='Track white-dwarf formation as an outcome at each stage.')
 
     # specific property ranges
     parser.add_argument('--Z', type=float, default=None, help='Calculate for specific metallicity.')
@@ -164,4 +173,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     main(args.file, args.output_dir, args.save_path, args.CEE, 
          args.Z, args.Z_max, args.m_min, args.m_max, args.MT1mask, 
-         args.MT2mask, args.prop_filter, args.selected_seeds, args.write_seeds)                
+         args.MT2mask, args.prop_filter, args.selected_seeds, args.write_seeds,
+         include_wds=args.include_wds, config=args.config)    

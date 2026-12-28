@@ -1,0 +1,69 @@
+# bseflow config for the legacy COMPAS outputs of Broekgaarden et al. (2021, 2022)
+# (COMPAS ~v02.13). Requires the file_processing.py fix for Survived / flagPISN.
+output:
+  rates_dir: "rates_output"
+  seeds_subdir: "fc_stage_seeds"
+  sankey_dir: "sankey_htmls"
+
+plotting:
+  usetex: true
+  fontsize: 20
+
+compas_fields:
+  groups:
+    systems: "systems"
+    formationChannels: "formationChannels"
+    commonEnvelopes: "commonEnvelopes"
+    RLOF: "RLOF"
+    supernovae: "supernovae"
+    doubleCompactObjects: "doubleCompactObjects"
+
+  fields:
+    # systems
+    stellar_merger: "stellar_merger"
+    disbound: "disbound"
+    weight: "weight"                  # STROOPWAFEL weights -- must not be null here
+    Metallicity1: "Metallicity1"
+    mass1: "mass1"
+    mass2: "mass2"
+    # formationChannels
+    stellar_type_K1: "stellar_type_K1"
+    stellar_type_K2: "stellar_type_K2"
+    # commonEnvelopes
+    stellarType1: "stellarType1"
+    stellarType2: "stellarType2"
+    stellarMerger: "stellarMerger"
+    finalStellarType1: "finalStellarType1"
+    finalStellarType2: "finalStellarType2"
+    optimisticCommonEnvelopeFlag: "optimisticCommonEnvelopeFlag"
+    randomSeed: "randomSeed"
+    # RLOF
+    radius1: "radius1"
+    radius2: "radius2"
+    flagCEE: "flagCEE"
+    type1: "type1"
+    type2: "type2"
+    type1Prev: "type1Prev"
+    type2Prev: "type2Prev"
+    flagRLOF1: "flagRLOF1"
+    flagRLOF2: "flagRLOF2"
+    # supernovae
+    Survived: "Survived"              # 1 = survived (not inverted)
+    previousStellarTypeSN: "previousStellarTypeSN"
+    previousStellarTypeCompanion: "previousStellarTypeCompanion"
+    flagPISN: "flagPISN"              # 0/1 flag
+    flagPPISN: "flagPPISN"            # 0/1 flag
+    # doubleCompactObjects
+    mergesInHubbleTimeFlag: "mergesInHubbleTimeFlag"
+    M1: "M1"
+    M2: "M2"
+
+  sn_type_codes:
+    CCSN: 1
+    ECSN: 2
+    PISN: 4
+    PPISN: 8
+    USSN: 16
+    AIC: 32
+    SNIA: 64
+    HeSD: 128

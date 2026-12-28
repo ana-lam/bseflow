@@ -1,6 +1,6 @@
 [project]
 name = "bseflow"
-version = "0.2.2"
+version = "0.2.3"
 description = "Visualize the formation pathways of gravitational-wave sources from binary population synthesis"
 authors = [
   {name = "Ana Lam", email = "anakristinalam@gmail.com"}
@@ -44,5 +44,5 @@ where = ["."]
 include = ["bseflow*"] 
 
 [tool.setuptools.package-data]
-"bseflow" = ["default_config.yaml"]
+"bseflow" = ["default_config.yaml", "configs/*.yaml"]
 "bseflow.data_dicts" = ["*.json"]

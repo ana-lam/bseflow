@@ -5,6 +5,7 @@ from bseflow.utils import in1d
 from bseflow.config import set_config
 import pandas as pd
 import numpy as np
+import warnings
 
 class BSESimulation:
     """
@@ -47,6 +48,7 @@ class BSESimulation:
         self.wd_rate = 0.0
         self.wd_rate_per_mass = 0.0
         self.wd_mask = None
+        self.bound_noDCO_seeds = None
         
         self.total_mass = None
         self.total_weight = None
@@ -161,8 +163,10 @@ class BSESimulation:
         disregard = sys_seeds[(merger_mask==0) & (sys_SN2_mask==0)]
         sys_disregard = in1d(sys_seeds, disregard)
 
-        more_buggy_seeds = sys_seeds[(stellar_merger==0) & (sys_disregard==1) & (disbound==0) & (non_dco_sys_mask==1)] # assume these become WD, so add to WD factor
-        wd_rate = np.sum(weight[in1d(sys_seeds, more_buggy_seeds)])/np.sum(weight)
+        # systems that never merge, never have a second SN, stay bound and do not end as a DCO
+        more_buggy_seeds = sys_seeds[(stellar_merger==0) & (sys_disregard==1) & (disbound==0) & (non_dco_sys_mask==1)]
+        
+        # wd_rate = np.sum(weight[in1d(sys_seeds, more_buggy_seeds)])/np.sum(weight)
 
         _, total_mass_per_Z = totalMassEvolvedPerZ(pathCOMPASh5=self.file, Mlower=5.0, Mupper=150.0)
 
@@ -176,10 +180,17 @@ class BSESimulation:
         
         self.total_mass = np.sum([self.mass_by_Z[Z] for Z in np.unique(Z_sel)])
 
-        wd_rate_per_mass = np.divide(np.sum(weight[in1d(sys_seeds, more_buggy_seeds)]), self.total_mass)
-
-
-        buggy_seeds = np.concatenate((buggy_seeds, more_buggy_seeds))
+        if self.include_wds:
+            # keep them, counted at the end as bound, no DCO
+            self.bound_noDCO_seeds = more_buggy_seeds
+            wd_rate = 0.0
+            wd_rate_per_mass = 0.0
+        else:
+            # my old behavior, assume WD, remove, add to WD factor
+            more_weight = np.sum(weight[in1d(sys_seeds, more_buggy_seeds)])
+            wd_rate = more_weight / np.sum(weight)
+            wd_rate_per_mass = more_weight / self.total_mass
+            buggy_seeds = np.concatenate((buggy_seeds, more_buggy_seeds))
 
 
         # clean more buggy systems, stellar type > 9 but no SN (weird accretion stuff)
@@ -434,7 +445,7 @@ class BSESimulation:
 
         # clean out PISN systems is not specificed elsewise
         if self.include_pisn is False:
-            PISN_seeds = np.concatenate((sn_seeds[flagPISN==1], sn_seeds[flagPPISN==1]))
+            PISN_seeds = np.unique(sn_seeds[flagPISN==1])   # PPISN systems are kept: they form BHs
             PISN_mask = in1d(sys_seeds, PISN_seeds)
             sys_mask = sys_mask & (~PISN_mask)
             self.rates_dict['PISN'] = self.calculate_rate(self.sys_seeds, self.sys_seeds, self.weights, self.total_weight, 
@@ -564,13 +575,13 @@ class BSESimulation:
             # one component evolves into WD after MT1
             self.rates_dict['MT1_WD1'] = self.calculate_rate(rlof_seeds, self.sys_seeds, self.weights, self.total_weight,
                                                             self.metallicities, self.unique_Z, self.total_mass,
-                                                            condition = ((rlof_SN_WD_mask==1) | ( (pre_sn_mask==1) & (RLOF_SN_mask==0) & 
+                                                            condition = ((rlof_SN_WD_mask==1) | ( (pre_sn_mask==1) & (merger_RLOF_mask==0) & (RLOF_merger_pre_sn_mask==0) & (optimistic_CE_pre_sn_mask==0) & (RLOF_SN_mask==0) &
                                                             ( ( ( ( (type1 > 9 ) & (type1 < 13) ) | ( (type2 > 9 ) & (type2 < 13) ) )
-                                                            | ( ( (type1Prev > 9 ) & (type1Prev < 13) ) | ( (type2Prev > 9 ) & (type2Prev < 13) ) ) ) ) | ((pre_sn_mask==1) & (merger_RLOF_mask==0) & (RLOF_SN_mask==0)) & (optimistic_CE_pre_sn_mask==0) )) if self.optimistic_CE is False else 
-                                                            ((rlof_SN_WD_mask==1) | ( (pre_sn_mask==1) & (RLOF_merger_pre_sn_mask==0) & (RLOF_SN_mask==0) & 
+                                                            | ( ( (type1Prev > 9 ) & (type1Prev < 13) ) | ( (type2Prev > 9 ) & (type2Prev < 13) ) ) ) ) | ((pre_sn_mask==1) & (merger_RLOF_mask==0) & (RLOF_merger_pre_sn_mask==0) & (RLOF_SN_mask==0)) & (optimistic_CE_pre_sn_mask==0) )) if self.optimistic_CE is False else
+                                                            ((rlof_SN_WD_mask==1) | ( (pre_sn_mask==1) & (merger_RLOF_mask==0) & (RLOF_merger_pre_sn_mask==0) & (RLOF_SN_mask==0) &
                                                             ( ( ( ( (type1 > 9 ) & (type1 < 13) ) | ( (type2 > 9 ) & (type2 < 13) ) )
                                                             | ( ( (type1Prev > 9 ) & (type1Prev < 13) ) | ( (type2Prev > 9 ) & (type2Prev < 13) ) ) ) ) | 
-                                                            ( (pre_sn_mask==1) & (RLOF_merger_pre_sn_mask==0) & (RLOF_SN_mask==0)) )),
+                                                            ( (pre_sn_mask==1) & (merger_RLOF_mask==0) & (RLOF_merger_pre_sn_mask==0) & (RLOF_SN_mask==0)) )),
                                                             addtnl_ce_seeds = ce_seeds[(pre_sn_ce_mask==1) & (ce_stellar_merger==0) & (optimistic_CE_pre_sn_CE_mask==0) & ((ce_type1<10) & (ce_type2<10)) & ( ((ce_type1_final>9) & (ce_type1_final<13)) | ((ce_type2_final>9) & (ce_type2_final<13)) )] if self.optimistic_CE is False else
                                                             ce_seeds[(pre_sn_ce_mask==1) & (ce_stellar_merger==0) & ((ce_type1<10) & (ce_type2<10)) & ( ((ce_type1_final>9) & (ce_type1_final<13)) | ((ce_type2_final>9) & (ce_type2_final<13)) )],
                                                             rel_rate = self.rates_dict['ZAMS_MT1'],
@@ -673,7 +684,7 @@ class BSESimulation:
                                                              & (~in1d(sn_seeds, rlof_seeds[post_sn_mask==1])) & (~in1d(sn_seeds, ce_seeds[post_sn_ce_mask==1])),
                                                              rel_rate = self.rates_dict['SN1_Survive1'],
                                                              formation_channel=self.fc_seeds,
-                                                             CEE=CE_post_SN_seeds)
+                                                             CEE=CE_post_SN_seeds,  wd_mask=self.wd_mask)
             self.wd_mask = np.concatenate((self.rates_dict['ZAMS_WDBeforeMT']['seeds'], self.rates_dict['MT1_WD1']['seeds'], self.rates_dict['SN1_WD2']['seeds']))
 
     def calculate_MT2(self):
@@ -740,7 +751,7 @@ class BSESimulation:
                                                              condition = ( ( (post_sn_mask==1) &
                                                              ( ( ( (type1 > 9 ) & (type1 < 13) ) | ( (type2 > 9 ) & (type2 < 13) ) )
                                                              | ( ( (type1Prev > 9 ) & (type1Prev < 13) ) | ( (type2Prev > 9 ) & (type2Prev < 13) ) ) ) )
-                                                             & (optimistic_CE_post_sn_mask==0) ) if self.optimistic_CE is False else
+                                                             & (optimistic_CE_post_sn_mask==0) & (optimistic_CE_pre_sn_mask==0) ) if self.optimistic_CE is False else
                                                              ( (post_sn_mask==1) &
                                                              ( ( ( (type1 > 9 ) & (type1 < 13) ) | ( (type2 > 9 ) & (type2 < 13) ) )
                                                              | ( ( (type1Prev > 9 ) & (type1Prev < 13) ) | ( (type2Prev > 9 ) & (type2Prev < 13) ) ) ) ),
@@ -941,7 +952,9 @@ class BSESimulation:
 
         if self.include_wds:
 
-            wd_seeds = self.wd_mask
+            self._assign_bound_noDCO()
+            wd_seeds = np.concatenate([self.rates_dict[k]['seeds'] for k in
+                ('ZAMS_WDBeforeMT', 'MT1_WD1', 'SN1_WD2', 'MT2_WD2') if k in self.rates_dict])
             self.wd_count = np.sum(self.weights[in1d(self.sys_seeds, wd_seeds)])
             wd_rate = self.wd_count/self.total_weight
             wd_rate_per_mass = self.wd_count/self.total_mass
@@ -951,6 +964,54 @@ class BSESimulation:
 
         self._build_dataframe()
         return self.rates_dict, self.rates_df
+
+    def _assign_bound_noDCO(self):
+        """Put bound, non-DCO systems in a 'bound, no DCO' outcome at the last stage they reached,
+        and remove them from the WD/merger-at-birth nodes that caught them. include_wds=True only."""
+        if self.bound_noDCO_seeds is None:
+            return
+
+        args = (self.sys_seeds, self.weights, self.total_weight,
+                self.metallicities, self.unique_Z, self.total_mass)
+        d = self.rates_dict
+        bound = self.bound_noDCO_seeds[in1d(self.bound_noDCO_seeds, self.sys_seeds)]
+
+        # systems already in another end state (such as pessimistic-CE mergers that
+        # evolved on, so their stellar_merger flag is 0) are not "bound, no DCO"
+        taken = np.concatenate([d[k]['seeds'] for k in
+                                ('MT1_StellarMerger1', 'MT2_StellarMerger2', 'SN1_Disbound1',
+                                 'SN2_Disbound2', 'SN2_DCO', 'SN1_MT2other') if k in d])
+        bound = bound[~in1d(bound, taken)]
+
+        def ref(key):
+            return d[key] if key is not None and key in d else None
+
+        # latest stage first, so each system is assigned once, to the last stage it reached
+        stages = [('MT2_BoundNoDCO2', 'SN1_MT2', 'SN1_MT2'),
+                  ('SN1_BoundNoDCO2', 'SN1_Survive1', 'SN1_Survive1'),
+                  ('MT1_BoundNoDCO1', 'ZAMS_MT1', 'ZAMS_MT1'),
+                  ('ZAMS_BoundNoDCOBeforeMT', None, None)]
+
+        claimed = np.array([], dtype=bound.dtype)
+        for new_key, parent, rel in stages:
+            pool = bound if parent is None else bound[in1d(bound, d[parent]['seeds'])] if parent in d else bound[:0]
+            mine = pool[~in1d(pool, claimed)]
+            if parent is None and self.fc_seeds is not None:
+                mine = mine[in1d(mine, self.fc_seeds)]
+            d[new_key] = self.calculate_rate(mine, *args, rel_rate=ref(rel))
+            claimed = np.concatenate((claimed, mine))
+
+        for key, rel in [('ZAMS_WDBeforeMT', None), ('MT1_WD1', 'ZAMS_MT1'), ('SN1_WD2', 'SN1_Survive1'),
+                         ('MT2_WD2', 'SN1_MT2'), ('ZAMS_StellarMergerBeforeMT', None)]:
+            if key in d:
+                seeds = d[key]['seeds']
+                d[key] = self.calculate_rate(seeds, *args, condition=~in1d(seeds, claimed), rel_rate=ref(rel))
+
+        if self.formation_channel is None:
+            unassigned = bound[~in1d(bound, claimed)]
+            if len(unassigned):
+                frac = np.sum(self.weights[in1d(self.sys_seeds, unassigned)]) / self.total_weight
+                warnings.warn("{:.3%} of bound non-DCO systems were not assigned to any stage.".format(frac))
 
     def _build_dataframe(self):
 

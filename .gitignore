@@ -14,3 +14,5 @@ rates_data/
 sankey_htmls/
 EOF
 notebooks_old/
+rates_runs/
+notebooks/

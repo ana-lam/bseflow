@@ -108,13 +108,13 @@ def grab_h5_data(file_path, internal_group, return_df=False, fields = [], select
         seed_field = next((field for field in seed_fields if group_file.__contains__(field)), None)
 
         if seed_field:
+            seeds = group_file[seed_field][...].squeeze().astype(int)
+            if selected_seeds is not None:
+                selected_indices = in1d(seeds, selected_seeds)
+                seeds = seeds[selected_indices]
             if return_df:
-                data = pd.DataFrame(pd.DataFrame(group_file[seed_field][...].squeeze().astype(int), columns=['SEED'])).set_index('SEED')
+                data = pd.DataFrame(index=pd.Index(seeds, name='SEED'))
             else:
-                seeds = group_file[seed_field][...].squeeze().astype(int)
-                if selected_seeds is not None:
-                    selected_indices = in1d(seeds, selected_seeds)
-                    seeds = seeds[selected_indices]
                 data = [seeds]
 
         else:

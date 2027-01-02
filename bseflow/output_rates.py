@@ -1,5 +1,7 @@
 import argparse
 import os
+import numpy as np
+import pandas as pd
 from bseflow.calculate_rates import BSESimulation
 from bseflow.file_processing import create_h5_file
 from bseflow.config import get_rates_dir, get_seeds_subdir, set_config
@@ -21,6 +23,22 @@ def _resolve_dirs(output_dir=None, write_seeds=False):
         os.makedirs(seeds_subdir, exist_ok=True)
     
     return rates_dir, seeds_subdir
+
+def write_rates_per_Z(sim, rates_dict, path):
+    """
+    Save every stage's yield at each simulated metallicity: one row per stage,
+    one column per Z, values in systems per solar mass evolved at that Z.
+    A last row, 'mass_evolved', holds the star-forming mass at each Z, so
+    weighted counts are rate x mass. The survival factor of a stage at a given Z
+    is the ratio of its row to its parent stage's row.
+    """
+    Z = np.asarray(sim.unique_Z)
+    rows = {key: np.asarray(val['rates_per_mass'], dtype=float)
+            for key, val in rates_dict.items()}
+    df = pd.DataFrame(rows, index=Z).T
+    df.loc['mass_evolved'] = [sim.mass_by_Z[z] for z in Z]
+    df.columns.name = 'Z'
+    df.to_csv(path)
 
 
 def output_results(file, save_path, output_dir=None, CEE=False, Z=None, Z_max=None, m_min=None, m_max=None,
@@ -98,6 +116,8 @@ def output_results(file, save_path, output_dir=None, CEE=False, Z=None, Z_max=No
 
     print("writing csv...")
     rates_df.to_csv(os.path.join(rates_dir, f"rates_{model}_{save_path}{suffix}.csv"))
+    write_rates_per_Z(sim, rates_dict,
+            os.path.join(rates_dir, f"ratesZ_{model}_{save_path}{suffix}.csv"))
     if write_seeds:
         create_h5_file(
             os.path.join(seeds_subdir, f"{write_seeds}_{model}{suffix}.h5"),
@@ -114,6 +134,8 @@ def output_results(file, save_path, output_dir=None, CEE=False, Z=None, Z_max=No
         if model == 'fiducial':
             rates_df_opt.to_csv(
                 os.path.join(rates_dir, f"rates_optimisticCE_{save_path}{suffix}.csv"))
+            write_rates_per_Z(sim_opt, rates_dict,
+                        os.path.join(rates_dir, f"ratesZ_{model}_{save_path}{suffix}.csv"))
             if write_seeds:
                 create_h5_file(
                     os.path.join(seeds_subdir, f"{write_seeds}_optimisticCE{suffix}.h5"),
@@ -122,6 +144,8 @@ def output_results(file, save_path, output_dir=None, CEE=False, Z=None, Z_max=No
         elif model == 'unstableCaseBB':
             rates_df_opt.to_csv(
                 os.path.join(rates_dir, f"rates_unstableCaseBB_opt_{save_path}{suffix}.csv"))
+            write_rates_per_Z(sim_opt, rates_dict,
+                                    os.path.join(rates_dir, f"ratesZ_{model}_{save_path}{suffix}.csv"))
             if write_seeds:
                 create_h5_file(
                     os.path.join(seeds_subdir, f"{write_seeds}_unstableCaseBB_opt{suffix}.h5"),

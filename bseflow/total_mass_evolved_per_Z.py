@@ -86,9 +86,6 @@ def invertCDFbrokenPowerLaw(CDF, x1, x2, x3, x4, a1, a2, a3, C1):
     return xvalues
 
 
-
-
-
 def createSampleUniverse(binaryFraction=1., x1=0.01, x2=0.08, x3=0.5, x4=200, a1=-0.3, \
                             a2=-1.3, a3=-2.3, C1=1, sampleSize=2000000, Mmin=0.01, Mmax=200):
     
@@ -214,6 +211,7 @@ def totalMassEvolvedPerZ(pathCOMPASh5=None, Mlower=None, Mupper=None, binaryFrac
         raise TypeError("\n Need to give upper limit M1 of pythonSubmit")
     
 
+    np.random.seed(42)
     M1, M2 = createSampleUniverse(binaryFraction=binaryFraction, x1=x1, x2=x2, x3=x3, x4=x4, \
                                   a1=a1, a2=a2, a3=a3, C1=C1, Mmax=Mmax)
 

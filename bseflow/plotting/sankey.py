@@ -4,6 +4,12 @@ import plotly.graph_objects as go
 from bseflow.config import get_sankey_dir
 
 
+GREEN = "rgba(19, 121, 32, 0.73)"
+GREY = "rgba(115, 115, 115, 0.4)"
+ORANGE = "rgba(220, 85, 0, 0.4)"
+
+NO_DCO_KEYS = ("WDBeforeMT", "WD1", "WD2", "BoundNoDCOBeforeMT", "BoundNoDCO1", "BoundNoDCO2")
+
 def drake_table(df, factors):
     """
     Filter DataFrame to only keep relevant Drake-like rates.
@@ -15,25 +21,28 @@ def drake_table(df, factors):
 
     factors : `list`
         Factors we want in the DataFrame.
-    
+
     Returns
     -------
     df : `DataFrame`
         Filtered DataFrame with only the rates that describe DCO formation + merger.
     """
 
-    initial_factor = df['wd_factor'].iloc[0]
+    # f_initial = fraction removed before the first stage with include_wds=True they are stage outcomes
+    initial_factor = 0.0
+    if "WD" in df.index.to_list():
+        initial_factor += df['wd_factor'].iloc[0]
     if "MR" in df.index.to_list():
-        initial_factor+=df.loc['MR']['rates']
+        initial_factor += df.loc['MR']['rates']
     if "PISN" in df.index.to_list():
-        initial_factor+=df.loc['PISN']['rates']
+        initial_factor += df.loc['PISN']['rates']
     initial_rates_per_mass = df.loc['ZAMS']['rate_per_mass']
 
     df = df[df.index.isin(factors)]
-    
-    initial_row = pd.DataFrame({"rates": [initial_factor], "rate_per_mass":[initial_rates_per_mass]}, index=['f_initial'])
 
-    df = pd.concat([initial_row, df], ignore_index=False)    
+    initial_row = pd.DataFrame({"rates": [initial_factor], "rate_per_mass": [initial_rates_per_mass]}, index=['f_initial'])
+
+    df = pd.concat([initial_row, df], ignore_index=False)
 
     return df
 
@@ -41,155 +50,170 @@ def drake_table(df, factors):
 better_labels = {
     "ZAMS" : "ZAMS",
     "StellarMergerBeforeMT" : "Stellar Merger",
-    "WDBeforeMT" : "White Dwarf",
+    "WDBeforeMT" : "No DCO",
     "MT1" : "Mass Transfer",
     "StellarMerger1" : "Stellar Merger",
-    "WD1": "White Dwarf",
     "SN1" : "Supernova",
-    "Disbound1" : "Disbound",
+    "Disbound1" : "Unbound",
     "MT2" : "Mass Transfer",
     "StellarMerger2": "Stellar Merger",
-    "WD2": "White Dwarf",
     "SN2" : "Supernova",
-    "Disbound2" : "Disbound",
+    "Disbound2" : "Unbound",
     "DCO" : "DCO Formation",
     "Merges" : r'Merges $< t_H$',
     "NoMerger" : r'Merges $> t_H$'
     }
 
-def sankey_data_transform(df, CEE=False, formation_channel=False, custom_path=None):
-
-    df = df[~df.index.str.contains("Survive")].copy()
-
-    node_mapping = {
-        "ZAMS" : "0",
-        "StellarMergerBeforeMT" : "1",
-        "WDBeforeMT" : "2",
-        "MT1" : "3",
-        "StellarMerger1" : "1",
-        "WD1": "5",
-        "SN1" : "6",
-        "Disbound1" : "7",
-        "MT2" : "8",
-        "StellarMerger2": "1",
-        "WD2": "10",
-        "SN2" : "11",
-        "Disbound2" : "7",
-        "DCO" : "13",
-        "Merges" : "14",
-        "NoMerger" : "15"
-        }
-
-    CE_node_mapping = {
-        "ZAMS" : "0",
-        "StellarMergerBeforeMT" : "1",
-        "WDBeforeMT" : "2",
-        "CE1" : "3",
-        "SMT1" : "4",
-        "StellarMerger1" : "1",
-        "WD1": "6",
-        "SN1" : "7",
-        "Disbound1" : "8",
-        "CE2" : "9",
-        "SMT2" : "10",
-        "StellarMerger2": "1",
-        "WD2": "12",
-        "SN2" : "13",
-        "Disbound2" : "8",
-        "DCO" : "15",
-        "Merges" : "16",
-        "NoMerger" : "17"
-        }
-
-    fc_node_mapping = {
-        "MT1": "0",
-        "SN1" : "1",
-        "StellarMerger1" : "2",
-        "Disbound1" : "3",
-        "MT2" : "4",
-        "MT2other" : "5",
-        "StellarMerger2" : "2",
-        "SN2": "7",
-        "Disbound2": "3",
-        "DCO" : "8",
-        "Merges": "9",
-        "NoMerger": "10"
+# node index for each stage key
+node_mapping = {
+    "ZAMS" : "0",
+    "StellarMergerBeforeMT" : "1",
+    "WDBeforeMT" : "2",
+    "MT1" : "3",
+    "StellarMerger1" : "1",
+    "WD1": "2",
+    "SN1" : "6",
+    "Disbound1" : "7",
+    "MT2" : "8",
+    "StellarMerger2": "1",
+    "WD2": "2",
+    "SN2" : "11",
+    "Disbound2" : "7",
+    "DCO" : "13",
+    "Merges" : "14",
+    "NoMerger" : "15",
+    "BoundNoDCOBeforeMT" : "2",
+    "BoundNoDCO1" : "2",
+    "BoundNoDCO2" : "2",
     }
+
+CE_node_mapping = {
+    "ZAMS" : "0",
+    "StellarMergerBeforeMT" : "1",
+    "WDBeforeMT" : "2",
+    "CE1" : "3",
+    "SMT1" : "4",
+    "StellarMerger1" : "1",
+    "WD1": "6",
+    "SN1" : "7",
+    "Disbound1" : "8",
+    "CE2" : "9",
+    "SMT2" : "10",
+    "StellarMerger2": "1",
+    "WD2": "12",
+    "SN2" : "13",
+    "Disbound2" : "8",
+    "DCO" : "15",
+    "Merges" : "16",
+    "NoMerger" : "17"
+    }
+
+fc_node_mapping = {
+    "MT1": "0",
+    "SN1" : "1",
+    "StellarMerger1" : "2",
+    "Disbound1" : "3",
+    "MT2" : "4",
+    "MT2other" : "5",
+    "SN2other" : "6",
+    "StellarMerger2" : "2",
+    "SN2": "7",
+    "Disbound2": "3",
+    "DCO" : "8",
+    "Merges": "9",
+    "NoMerger": "10",
+    "WD1": "11",
+    "WD2": "11",
+    "BoundNoDCO1": "11",
+    "BoundNoDCO2": "11",
+    }
+
+trash_substrings = ['StellarMerger', 'WD', 'Disbound', 'NoMerger', 'BoundNoDCO', 'MR', 'PISN']
+
+
+def _labels_by_index(mapping, label_dict):
+    """One label per node index"""
+    n = max(int(v) for v in mapping.values()) + 1
+    labels = [""] * n
+    for key, idx in mapping.items():
+        i = int(idx)
+        if labels[i] == "" and key in label_dict:
+            labels[i] = label_dict[key].replace(r'$< t_H$', '<t<sub>H</sub>').replace(r'$> t_H$', '>t<sub>H</sub>')
+    return labels
+
+
+def _trash_indices(mapping, substrings):
+    return {v for k, v in mapping.items() if any(s in k for s in substrings)}
+
+
+def sankey_data_transform(df, CEE=False, formation_channel=False, custom_path=None):
+    """
+    Turn rates DataFrame (calculate_all_rates) into Sankey links.
+    """
+
+    df = df.copy()
+
+    # channel plots start at the channel's first stage, which is set to 100%
+    if formation_channel:
+        norm = df.loc['ZAMS_MT1', df.columns[0]] if 'ZAMS_MT1' in df.index else 0.0
+        if not norm > 0:
+            norm = df.loc[[k for k in ('SN1_Disbound1', 'SN1_Survive1') if k in df.index], df.columns[0]].sum()
+
+    df = df[~df.index.str.contains("Survive")]
 
     df['source'] = ""
     df['target'] = ""
 
-    for index, row in df.iterrows():
-        if formation_channel:
-            if index =='MR' or index == 'WD' or index == "PISN" or index == "ZAMS" \
-                or index == "ZAMS_StellarMergerBeforeMT" or index == "ZAMS_MT1other" or index =='ZAMS_SN1':
-                continue
-            elif index == 'ZAMS_MT1':
-                df.loc[index, 'source'] = "0"
-                df.loc[index, 'target'] = "0"
-            else:
-                source_key = index.split("_")[0]
-                target_key = index.split("_")[1]
+    mapping = fc_node_mapping if formation_channel else (CE_node_mapping if CEE else node_mapping)
 
-                df.loc[index, 'source'] = fc_node_mapping[source_key]
-                df.loc[index, 'target'] = fc_node_mapping[target_key]
-        else:
-            if index == 'MR' or index == 'WD' or index == 'PISN':
-                continue
-            elif index == "ZAMS":
-                df.loc[index, 'source'] = "0"
-                df.loc[index, 'target'] = "0"
-            else:
-                source_key = index.split("_")[0]
-                target_key = index.split("_")[1]
-                
-                df.loc[index, 'source'] = CE_node_mapping[source_key] if CEE is True else node_mapping[source_key]
-                df.loc[index, 'target'] = CE_node_mapping[target_key] if CEE is True else node_mapping[target_key]
+    for index in df.index:
+        if index in ('MR', 'WD', 'PISN', 'ZAMS'):
+            continue
+        if formation_channel and index.startswith('ZAMS'):
+            continue
+        source_key, target_key = index.split("_")[:2]
+        df.loc[index, 'source'] = mapping[source_key]
+        df.loc[index, 'target'] = mapping[target_key]
 
-    trash_substrings = ['StellarMerger', 'WD', 'Disbound', 'NoMerger', 'MR', 'PISN']
-    
-    if formation_channel:
-        trash_substrings = ['StellarMerger', 'WD', 'Disbound', 'NoMerger', 'other']
-        trash = [fc_node_mapping[key] for key in fc_node_mapping.keys() if any(map(key.__contains__, trash_substrings))]
-    elif CEE:
-        trash = [CE_node_mapping[key] for key in CE_node_mapping.keys() if any(map(key.__contains__, trash_substrings))]
-    else:
-        trash = [node_mapping[key] for key in node_mapping.keys() if any(map(key.__contains__, trash_substrings))]
+    subs = trash_substrings + (['other'] if formation_channel else [])
+    trash = _trash_indices(mapping, subs)
 
-    if CEE:
-        trash = [CE_node_mapping[key] for key in CE_node_mapping.keys() if any(map(key.__contains__, trash_substrings))]
-
-    df['color'] = df.apply(lambda row: "rgba(19, 121, 32, 0.73)" if row.target not in trash else "rgba(115, 115, 115, 0.4)", axis=1)
+    df['color'] = [GREY if t in trash else GREEN for t in df['target']]
 
     if custom_path:
-        df = df.replace("rgba(19, 121, 32, 0.73)", "rgba(220, 85, 0, 0.4)")
+        df['color'] = df['color'].replace(GREEN, ORANGE)
         for phase in custom_path:
-            df.loc[phase, 'color'] = "rgba(19, 121, 32, 0.73)"
+            df.loc[phase, 'color'] = GREEN
 
     if formation_channel:
-         df.rename(index={'ZAMS_SN1': 'ZAMS_SN1other'}, inplace=True)
-         df.rename(index={'SN1_SN2': 'SN1_SN2other'}, inplace=True)
-         df.loc['SN1_SN2other', 'target'] = 6
-         df.loc[df.index.str.contains("other"), 'color'] = "rgba(220, 85, 0, 0.4)"
+        # With an MT2 mask (an SN1_MT2other row exists), SN1 -> SN2 without the channel's MT2
+        # leaves the channel and is drawn as a separate orange "other" branch. Without an MT2
+        # mask (e.g. single/double core) SN1 -> SN2 is part of the channel and goes to SN2.
+        if 'SN1_MT2other' in df.index and 'SN1_SN2' in df.index:
+            df.rename(index={'SN1_SN2': 'SN1_SN2other'}, inplace=True)
+            df.loc['SN1_SN2other', 'target'] = fc_node_mapping['SN2other']
+        df.loc[df.index.str.contains("other"), 'color'] = ORANGE
+
     df['values'] = df[df.columns[0]] * 100
 
-    df = df.iloc[4: , :]
+    # drop bookkeeping rows (not links) by name
+    df = df[~df.index.isin(['MR', 'WD', 'PISN', 'ZAMS'])]
+    df = df[df['source'] != ""]
 
     if formation_channel:
-        df = df[~df.index.str.contains('ZAMS')]
-        renormalize_value = df.iloc[1]['values'] if df.iloc[0]['values'] == 0 else df.iloc[0]['values']
-        df['values'] = df['values']/renormalize_value * 100
+        df['values'] = df['values'] / (norm * 100) * 100
 
     return df
+
 
 def plot_sankey(df, title="", CEE=False, formation_channel=False, save_path=None, save_dir=None, custom_path_labels=None, custom_trash=None, save=True, show=False, return_fig=False):
     """
     Plot a Sankey diagram from a prepared rates DataFrame.
-    
+
     Parameters
     ----------
     df: DataFrame
-        rates Dataframe (output of prepare_sankey_df or calculate_all_rates)
+        output of sankey_data_transform
     title: str
         Title for the plot.
     CEE: bool
@@ -201,161 +225,52 @@ def plot_sankey(df, title="", CEE=False, formation_channel=False, save_path=None
     save_dir: str
         Directory to save the plot HTML file. If not provided, uses sankey_dir from config
     custom_path_labels: list of str
-        If provided, should be a list of 3 strings corresponding to the labels for MT1, MT2, and MT2other in the formation channel plot. If not provided, defaults to "Mass Transfer", "Mass Transfer", and "Mass Transfer".
+        If provided, should be a list of 3 strings corresponding to the labels for MT1, MT2, and MT2other in the formation channel plot. If not provided, defaults to "Mass Transfer" for all three.
     custom_trash: list of str
-        If provided, should be a list of phases to trash (color in orange) in the CEE or non-CEE plot. Should be from the set of all phases in the respective node mapping. If not provided, defaults to all phases containing "StellarMerger", "WD", "Disbound", or "NoMerger".    
+        If provided, should be a list of phases to colour orange in the CEE or non-CEE plot.
     """
 
-    node_mapping = {
-        "ZAMS" : "0",
-        "StellarMergerBeforeMT" : "1",
-        "WDBeforeMT" : "2",
-        "MT1" : "3",
-        "StellarMerger1" : "1",
-        "WD1": "5",
-        "SN1" : "6",
-        "Disbound1" : "7",
-        "MT2" : "8",
-        "StellarMerger2": "1",
-        "WD2": "10",
-        "SN2" : "11",
-        "Disbound2" : "7",
-        "DCO" : "13",
-        "Merges" : "14",
-        "NoMerger" : "15"
-        }
-    
-    CE_node_mapping = {
-        "ZAMS" : "0",
-        "StellarMergerBeforeMT" : "1",
-        "WDBeforeMT" : "2",
-        "CE1" : "3",
-        "SMT1" : "4",
-        "StellarMerger1" : "1",
-        "WD1": "6",
-        "SN1" : "7",
-        "Disbound1" : "8",
-        "CE2" : "9",
-        "SMT2" : "10",
-        "StellarMerger2": "1",
-        "WD2": "12",
-        "SN2" : "13",
-        "Disbound2" : "8",
-        "DCO" : "15",
-        "Merges" : "16",
-        "NoMerger" : "17"
-        }
-    
-    fc_node_mapping = {
-        "MT1": "0",
-        "SN1" : "1",
-        "StellarMerger1" : "2",
-        "Disbound1" : "3",
-        "MT2" : "4",
-        "MT2other" : "5",
-        "SN2other" : "6",
-        "StellarMerger2" : "2",
-        "SN2": "7",
-        "Disbound2": "3",
-        "DCO" : "8",
-        "Merges": "9",
-        "NoMerger": "10"
-    }
+    if custom_path_labels is None:
+        custom_path_labels = ["Mass Transfer", "Mass Transfer", "Mass Transfer"]
 
-    better_labels = {
-        "ZAMS" : "ZAMS",
-        "StellarMergerBeforeMT" : "Stellar Merger",
-        "WDBeforeMT" : "White Dwarf",
-        "MT1" : "Mass Transfer",
-        "CE1" : "CE",
-        "SMT1" : "Stable MT",
-        "StellarMerger1" : "Stellar Merger",
-        "WD1": "White Dwarf",
+    fc_better_labels = {
+        "MT1": f"{custom_path_labels[0]}",
         "SN1" : "Supernova",
+        "StellarMerger1" : "Stellar Merger",
         "Disbound1" : "Unbound",
-        "MT2" : "Mass Transfer",
-        "CE2" : "CE",
-        "SMT2" : "Stable MT",
-        "StellarMerger2": "Stellar Merger",
-        "WD2": "White Dwarf",
-        "SN2" : "Supernova",
-        "Disbound2" : "Unbound",
+        "MT2" : f"{custom_path_labels[1]}",
+        "MT2other" : f"{custom_path_labels[2]}",
+        "SN2other" : "Supernova",
+        "StellarMerger2" : "Stellar Merger",
+        "SN2": "Supernova",
+        "Disbound2": "Unbound",
         "DCO" : "DCO Formation",
         "Merges" : r'Merges $< t_H$',
-        "NoMerger" : r'Merges $> t_H$'
+        "NoMerger" : r'Merges $> t_H$',
+        "WD1": "No DCO",
         }
-    
-    if custom_path_labels is not None:
-        fc_better_labels = {
-            "MT1": f"{custom_path_labels[0]}",
-            "SN1" : "Supernova",
-            "StellarMerger1" : "Stellar Merger",
-            "Disbound1" : "Unbound",
-            "MT2" : f"{custom_path_labels[1]}",
-            "MT2other" : f"{custom_path_labels[2]}",
-            "SN2other" : "Supernova",
-            "StellarMerger2" : "Stellar Merger",
-            "SN2": "Supernova",
-            "Disbound2": "Unbound",
-            "DCO" : "DCO Formation",
-            "Merges" : r'Merges $< t_H$',
-            "NoMerger" : r'Merges $> t_H$'
-            }
 
-    trash_substrings = ['StellarMerger', 'WD', 'Disbound', 'NoMerger']
-    if formation_channel:
-        trash_substrings = ['StellarMerger', 'WD', 'Disbound', 'NoMerger']
-        trash = [fc_node_mapping[key] for key in fc_node_mapping.keys() if any(map(key.__contains__, trash_substrings))]
-    
-    elif CEE:
-        trash = [CE_node_mapping[key] for key in CE_node_mapping.keys() if any(map(key.__contains__, trash_substrings))]
-    
-    else:
-        trash = [node_mapping[key] for key in node_mapping.keys() if any(map(key.__contains__, trash_substrings))]
+    ce_labels = dict(better_labels, CE1="CE", SMT1="Stable MT", CE2="CE", SMT2="Stable MT",
+                     WD1="White Dwarf", WD2="White Dwarf", WDBeforeMT="White Dwarf")
 
     if formation_channel:
-
-        labels = [fc_better_labels[key].replace(r'$< t_H$', '<t<sub>H</sub>').replace(r'$> t_H$', '>t<sub>H</sub>') for key in fc_node_mapping.keys()]
-
-        fc_node_mapping_int = {k: int(v) for k, v in fc_node_mapping.items()}
-
-        max_index = max(fc_node_mapping_int.values())
-        labels = [""] * (max_index + 1)
-
-        for phase, idx in fc_node_mapping_int.items():
-            label_text = fc_better_labels.get(phase, phase)
-            label_text = label_text.replace(r'$< t_H$', '<t<sub>H</sub>').replace(r'$> t_H$', '>t<sub>H</sub>')
-            labels[idx] = label_text
-
+        mapping, labels_src = fc_node_mapping, fc_better_labels
     elif CEE:
-        labels = [better_labels[key].replace(r'$< t_H$', '<t<sub>H</sub>').replace(r'$> t_H$', '>t<sub>H</sub>') for key in CE_node_mapping.keys()]
+        mapping, labels_src = CE_node_mapping, ce_labels
     else:
-        labels = [better_labels[key].replace(r'$< t_H$', '<t<sub>H</sub>').replace(r'$> t_H$', '>t<sub>H</sub>') for key in node_mapping.keys()]
-    
+        mapping, labels_src = node_mapping, better_labels
+
+    labels = _labels_by_index(mapping, labels_src)
+
+    trash = _trash_indices(mapping, trash_substrings)
+    node_colors = [GREY if str(i) in trash else GREEN for i in range(len(labels))]
     if formation_channel:
-        node_colors = ["rgba(19, 121, 32, 0.73)",
-                       "rgba(19, 121, 32, 0.73)",
-                       "rgba(115, 115, 115, 0.4)",
-                       "rgba(115, 115, 115, 0.4)",
-                       "rgba(19, 121, 32, 0.73)",
-                       "rgba(220, 85, 0, 0.4)",
-                       "rgba(220, 85, 0, 0.4)",
-                       "rgba(19, 121, 32, 0.73)",
-                       "rgba(19, 121, 32, 0.73)",
-                       "rgba(19, 121, 32, 0.73)",
-                       "rgba(115, 115, 115, 0.4)",]
-
-    elif CEE:
-        node_colors = ["rgba(19, 121, 32, 0.73)" if value not in trash
-               else "rgba(115, 115, 115, 0.4)" for value in CE_node_mapping.values()]
-    else:
-        node_colors = ["rgba(19, 121, 32, 0.73)" if value not in trash
-               else "rgba(115, 115, 115, 0.4)" for value in node_mapping.values()]
+        for key in ("MT2other", "SN2other"):
+            node_colors[int(fc_node_mapping[key])] = ORANGE
 
     if custom_trash:
-        for phase in custom_trash:  
-            phase_index = list(CE_node_mapping.keys()).index(phase)
-            node_colors[phase_index] = "rgba(220, 85, 0, 0.4)"
+        for phase in custom_trash:
+            node_colors[int(mapping[phase])] = ORANGE
 
     fig = go.Figure(data=[go.Sankey(
     valueformat='.3r',
@@ -368,8 +283,8 @@ def plot_sankey(df, title="", CEE=False, formation_channel=False, save_path=None
         hovertemplate='%{label}: %{value}%<extra></extra>'
     ),
     link=dict(
-        source=df['source'],  # indices correspond to labels, eg 'MT1' indices are 3 and 4
-        target=df['target'],
+        source=df['source'].astype(int),
+        target=df['target'].astype(int),
         value=df['values'],
         color=df['color'],
         hovertemplate='%{source.label} to %{target.label}: %{value}%<extra></extra>'
